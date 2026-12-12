@@ -21,6 +21,15 @@ struct llama_cparams {
 
     int32_t  nextn_layer_offset = 0;
 
+    // ICPP-PATCH-START
+    // encoder layers to run, see llama_set_layer_window
+    int32_t  layer_window_start = 0;
+    int32_t  layer_window_end   = -1;
+
+    // the question type to evaluate the decision head for, see llama_set_decision_type
+    int32_t  decision_type = -1;
+    // ICPP-PATCH-END
+
     float rope_freq_base;
     float rope_freq_scale;
 

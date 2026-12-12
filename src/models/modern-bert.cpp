@@ -136,24 +136,48 @@ llama_model_modern_bert::graph::graph(const llama_model & model, const llm_graph
 
     ggml_tensor * cur;
     ggml_tensor * inpL;
-    ggml_tensor * inp_pos = build_inp_pos();
+
+    // ICPP-PATCH-START
+    const int n_layer_dec = hparams.n_layer_decision;
+    const int n_layer_enc = n_layer - n_layer_dec;
+
+    // a window with an end stops after it, without the final norm and head; one
+    // without an end runs them, after no encoder layer when it starts at the end
+    const bool stop_early = cparams.layer_window_end >= 0;
+    const int  il_start   = cparams.layer_window_start;
+    const int  il_end     = stop_early ? cparams.layer_window_end : n_layer_enc;
+    GGML_ASSERT(0 <= il_start && il_start <= il_end && il_end <= n_layer_enc);
+    GGML_ASSERT(il_start < il_end || !stop_early);
+
+    // an unused input would not be allocated
+    ggml_tensor * inp_pos = il_start < il_end ? build_inp_pos() : nullptr;
+    // ICPP-PATCH-END
 
     // construct input embeddings (token, type, position)
     inpL = build_inp_embd(model.tok_embd);
     cb(inpL, "inp_embd", -1);
 
+    // ICPP-PATCH-START
+    // a window from a later layer gets the hidden state, already normed
+    if (il_start == 0) {
+    // ICPP-PATCH-END
     // embed layer norm
     inpL = build_norm(inpL, model.tok_norm, nullptr, LLM_NORM, 0);
     cb(inpL, "inp_norm", 0);
+    // ICPP-PATCH-START
+    }
+    // ICPP-PATCH-END
 
-    ggml_tensor * inp_out_ids = build_inp_out_ids();
+    // ICPP-PATCH-START
+    // a window that stops early outputs every token, an unused input would not be allocated
+    ggml_tensor * inp_out_ids = stop_early ? nullptr : build_inp_out_ids();
+    // ICPP-PATCH-END
 
     auto * inp_attn = build_attn_inp_no_cache();
 
-    const int n_layer_dec = hparams.n_layer_decision;
-    const int n_layer_enc = n_layer - n_layer_dec;
-
-    for (int il = 0; il < n_layer_enc; ++il) {
+    // ICPP-PATCH-START
+    for (int il = il_start; il < il_end; ++il) {
+    // ICPP-PATCH-END
         const float freq_base_l  = model.get_rope_freq_base(cparams, il);
         const float freq_scale_l = model.get_rope_freq_scale(cparams, il);
 
@@ -223,6 +247,15 @@ llama_model_modern_bert::graph::graph(const llama_model & model, const llm_graph
         inpL = cur;
     }
 
+    // ICPP-PATCH-START
+    if (stop_early) {
+        ggml_set_output(inpL);
+        res->t_layer_window_out = inpL;
+        ggml_build_forward_expand(gf, inpL);
+        return;
+    }
+    // ICPP-PATCH-END
+
     cur = inpL;
 
     cur = build_norm(cur,
@@ -249,8 +282,19 @@ ggml_tensor * llama_model_modern_bert::graph::build_decision_head(
 
     ggml_tensor * scores = nullptr;
 
+    // ICPP-PATCH-START
+    const int32_t only_type = cparams.decision_type;
+    GGML_ASSERT(only_type < (int32_t) N_DECISION_TYPES);
+    // ICPP-PATCH-END
+
     // the question type is not a graph input, so the head is evaluated for each of them
     for (uint32_t it = 0; it < N_DECISION_TYPES; ++it) {
+        // ICPP-PATCH-START
+        // or only for the one the caller reads
+        if (only_type >= 0 && (int32_t) it != only_type) {
+            continue;
+        }
+        // ICPP-PATCH-END
         ggml_tensor * type_row = ggml_view_1d(ctx0, model.type_embd, n_embd, it * model.type_embd->nb[1]);
         ggml_tensor * inpL = ggml_add(ctx0, inp, type_row);
 
@@ -296,6 +340,13 @@ ggml_tensor * llama_model_modern_bert::graph::build_decision_head(
         cur = ggml_gelu_erf(ctx0, cur);
         cur = ggml_add(ctx0, build_lora_mm(model.cls_out, cur), model.cls_out_b);
 
+        // ICPP-PATCH-START
+        if (only_type >= 0) {
+            // its own column, the others 0
+            scores = ggml_pad_ext(ctx0, cur, it, N_DECISION_TYPES - 1 - it, 0, 0, 0, 0, 0, 0);
+            continue;
+        }
+        // ICPP-PATCH-END
         scores = scores ? ggml_concat(ctx0, scores, cur, 0) : cur;
     }
     cb(scores, "decision_scores", -1);

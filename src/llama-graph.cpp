@@ -481,21 +481,34 @@ void llm_graph_input_attn_no_cache::set_input(const llama_ubatch * ubatch) {
     };
 
     GGML_ASSERT(self_kq_mask);
+    // ICPP-PATCH-START
+    // a layer window may use only one of the masks, the other one is left unallocated
+    if (self_kq_mask->buffer) {
+    // ICPP-PATCH-END
     GGML_ASSERT(ggml_backend_buffer_is_host(self_kq_mask->buffer));
     if (self_kq_mask->type == GGML_TYPE_F16) {
         fill_mask((ggml_fp16_t *) self_kq_mask->data, ggml_nelements(self_kq_mask), 0, LLAMA_SWA_TYPE_NONE);
     } else {
         fill_mask((float       *) self_kq_mask->data, ggml_nelements(self_kq_mask), 0, LLAMA_SWA_TYPE_NONE);
     }
+    // ICPP-PATCH-START
+    }
+    // ICPP-PATCH-END
 
     if (hparams.swa_type != LLAMA_SWA_TYPE_NONE) {
         GGML_ASSERT(self_kq_mask_swa);
+        // ICPP-PATCH-START
+        if (self_kq_mask_swa->buffer) {
+        // ICPP-PATCH-END
         GGML_ASSERT(ggml_backend_buffer_is_host(self_kq_mask_swa->buffer));
         if (self_kq_mask_swa->type == GGML_TYPE_F16) {
             fill_mask((ggml_fp16_t *) self_kq_mask_swa->data, ggml_nelements(self_kq_mask_swa), hparams.n_swa, hparams.swa_type);
         } else {
             fill_mask((float       *) self_kq_mask_swa->data, ggml_nelements(self_kq_mask_swa), hparams.n_swa, hparams.swa_type);
         }
+        // ICPP-PATCH-START
+        }
+        // ICPP-PATCH-END
     }
 }
 
@@ -1360,6 +1373,9 @@ void llm_graph_result::reset() {
     t_embd        = nullptr;
     t_embd_pooled = nullptr;
     t_h_nextn     = nullptr;
+    // ICPP-PATCH-START
+    t_layer_window_out = nullptr;
+    // ICPP-PATCH-END
 
     t_layer_inp.resize(LLAMA_MAX_LAYERS + 1);
     std::fill(t_layer_inp.begin(), t_layer_inp.end(), nullptr);
@@ -3803,6 +3819,13 @@ void llm_graph_context::build_pooling(
     if (!cparams.embeddings) {
         return;
     }
+
+    // ICPP-PATCH-START
+    // a layer window that stops early has no output to pool
+    if (res->t_layer_window_out) {
+        return;
+    }
+    // ICPP-PATCH-END
 
     ggml_tensor * inp = res->t_embd;
 

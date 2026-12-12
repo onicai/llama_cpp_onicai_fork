@@ -130,6 +130,11 @@ struct llama_context {
     void set_embeddings_nextn(bool value, bool masked);
     void set_embeddings_layer_inp(uint32_t lid, bool enable);
     void set_nextn_layer_offset(int32_t offset);
+    // ICPP-PATCH-START
+    void set_layer_window(int32_t il_start, int32_t il_end);
+    float * get_layer_window_out();
+    void set_decision_type(int32_t type);
+    // ICPP-PATCH-END
     void set_causal_attn(bool value);
     void set_warmup(bool value);
 
@@ -350,6 +355,11 @@ private:
     // sequence embeddings output (map of [n_embd] vectors)
     // populated only when pooling_type != LLAMA_POOLING_TYPE_NONE
     std::map<llama_seq_id, std::vector<float>> embd_seq;
+
+    // ICPP-PATCH-START
+    // [n_embd, n_tokens] hidden state of the last encode, when its layer window stopped early
+    std::vector<float> layer_window_out;
+    // ICPP-PATCH-END
 
     // reuse the batch_allocr to avoid unnecessary memory allocations
     std::unique_ptr<llama_batch_allocr> balloc;

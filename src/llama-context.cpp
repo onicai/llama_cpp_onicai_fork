@@ -1318,6 +1318,31 @@ void llama_context::set_nextn_layer_offset(int32_t offset) {
     cparams.nextn_layer_offset = offset;
 }
 
+// ICPP-PATCH-START
+void llama_context::set_layer_window(int32_t il_start, int32_t il_end) {
+    if (cparams.layer_window_start != il_start || cparams.layer_window_end != il_end) {
+        // the window changes the graph shape
+        sched_need_reserve = true;
+    }
+
+    cparams.layer_window_start = il_start;
+    cparams.layer_window_end   = il_end;
+}
+
+float * llama_context::get_layer_window_out() {
+    return layer_window_out.empty() ? nullptr : layer_window_out.data();
+}
+
+void llama_context::set_decision_type(int32_t type) {
+    if (cparams.decision_type != type) {
+        // the type changes the graph shape
+        sched_need_reserve = true;
+    }
+
+    cparams.decision_type = type;
+}
+// ICPP-PATCH-END
+
 void llama_context::set_causal_attn(bool value) {
     LLAMA_LOG_DEBUG("%s: value = %d\n", __func__, value);
 
@@ -1622,6 +1647,16 @@ int llama_context::encode(const llama_batch_ext & batch_inp) {
     auto * t_logits  = res->get_logits();
     auto * t_embd    = res->get_embd_pooled() ? res->get_embd_pooled() : res->get_embd();
     auto * t_h_nextn = cparams.embeddings_nextn ? res->get_h_nextn() : nullptr;
+
+    // ICPP-PATCH-START
+    layer_window_out.clear();
+    if (res->t_layer_window_out) {
+        ggml_tensor * t = res->t_layer_window_out;
+        ggml_backend_sched_synchronize(sched.get());
+        layer_window_out.resize(ggml_nelements(t));
+        ggml_backend_tensor_get(t, layer_window_out.data(), 0, ggml_nbytes(t));
+    }
+    // ICPP-PATCH-END
 
     // extract logits
     if (logits.data && t_logits) {
@@ -4185,6 +4220,20 @@ void llama_set_embeddings_layer_inp(llama_context * ctx, uint32_t lid, bool valu
 void llama_set_nextn_layer_offset(llama_context * ctx, int32_t offset) {
     ctx->set_nextn_layer_offset(offset);
 }
+
+// ICPP-PATCH-START
+void llama_set_layer_window(llama_context * ctx, int32_t il_start, int32_t il_end) {
+    ctx->set_layer_window(il_start, il_end);
+}
+
+float * llama_get_layer_window_out(llama_context * ctx) {
+    return ctx->get_layer_window_out();
+}
+
+void llama_set_decision_type(llama_context * ctx, int32_t type) {
+    ctx->set_decision_type(type);
+}
+// ICPP-PATCH-END
 
 llama_memory_t llama_get_memory(const struct llama_context * ctx) {
     if (!ctx) {
