@@ -3792,6 +3792,12 @@ void llm_graph_context::build_dense_out(
     if (!cparams.embeddings || !(dense_2 || dense_2_b || dense_3)) {
         return;
     }
+    // ICPP-PATCH-START
+    // a layer window that stops early has no embeddings yet
+    if (res->t_layer_window_out) {
+        return;
+    }
+    // ICPP-PATCH-END
     ggml_tensor * cur = res->t_embd_pooled != nullptr ? res->t_embd_pooled : res->t_embd;
     GGML_ASSERT(cur != nullptr && "missing t_embd_pooled/t_embd");
 
