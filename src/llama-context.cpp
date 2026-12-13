@@ -1565,6 +1565,11 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
 }
 
 int llama_context::encode(const llama_batch_ext & batch_inp) {
+    // ICPP-PATCH-START
+    // set again only by an encode that stops early
+    layer_window_out.clear();
+    // ICPP-PATCH-END
+
     if (batch_inp.tokens.empty()) {
         LLAMA_LOG_ERROR("%s: n_tokens == 0\n", __func__);
         return -1;
@@ -1649,7 +1654,6 @@ int llama_context::encode(const llama_batch_ext & batch_inp) {
     auto * t_h_nextn = cparams.embeddings_nextn ? res->get_h_nextn() : nullptr;
 
     // ICPP-PATCH-START
-    layer_window_out.clear();
     if (res->t_layer_window_out) {
         ggml_tensor * t = res->t_layer_window_out;
         ggml_backend_sched_synchronize(sched.get());
