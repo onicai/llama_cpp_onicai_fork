@@ -997,6 +997,14 @@ struct llm_graph_params {
             return false;
         }
 
+        // ICPP-PATCH-START
+        if (cparams.layer_window_start != other.cparams.layer_window_start ||
+            cparams.layer_window_end   != other.cparams.layer_window_end   ||
+            cparams.decision_type      != other.cparams.decision_type) {
+            return false;
+        }
+        // ICPP-PATCH-END
+
         return
             cparams.embeddings              == other.cparams.embeddings              &&
             cparams.embeddings_nextn        == other.cparams.embeddings_nextn        &&
@@ -1074,6 +1082,9 @@ public:
     ggml_tensor * t_embd_pooled = nullptr;
     ggml_tensor * t_embd_span   = nullptr; // [n_embd_out or 1, n_pooled], one row per span
     ggml_tensor * t_h_nextn     = nullptr; // [n_embd, n_outputs] hidden state before final output norm
+    // ICPP-PATCH-START
+    ggml_tensor * t_layer_window_out = nullptr; // [n_embd, n_tokens] hidden state where a layer window stops early
+    // ICPP-PATCH-END
 
     std::vector<ggml_tensor *> t_layer_inp;
 

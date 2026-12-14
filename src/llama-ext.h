@@ -125,6 +125,18 @@ LLAMA_API std::vector<ggml_backend_buffer_t> llama_memory_get_buffers(const llam
 // Useful for testing purposes.
 LLAMA_API void llama_model_set_attn_rot(struct llama_model * model, bool value);
 
+// ICPP-PATCH-START
+// Run only the encoder layers [il_start, il_end) in the encodes from now on, without the final norm and head.
+// il_end = -1: to the end, with the final norm and head; il_start = the encoder's layer count then runs only those.
+// With il_start > 0 the batch holds the hidden state of each token in batch.embd. Only for modern-bert.
+LLAMA_API void llama_set_layer_window(struct llama_context * ctx, int32_t il_start, int32_t il_end);
+// [n_embd, n_tokens] hidden state after layer il_end - 1 of the last encode, nullptr if it did not stop early
+LLAMA_API float * llama_get_layer_window_out(struct llama_context * ctx);
+// Evaluate the decision head only for question type `type` (0 choice, 1 score, 2 noul) in the encodes from now on:
+// its score column is the same as with all types, the other columns are 0. type = -1: all types (the default).
+LLAMA_API void llama_set_decision_type(struct llama_context * ctx, int32_t type);
+// ICPP-PATCH-END
+
 // span id of an entry, 0 (default) = no span
 // a span is one run of entries in one sequence, a batch with spans must fit in one ubatch
 // with mean, cls or last pooling, each span is pooled instead of each sequence

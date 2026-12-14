@@ -732,21 +732,34 @@ void llm_graph_input_attn_no_cache::set_input(const llama_ubatch * ubatch) {
     const bool causal_swa = cparams.causal_attn || hparams.non_causal_type == LLAMA_NON_CAUSAL_TYPE_DENSE_ONLY;
 
     GGML_ASSERT(self_attn_mask.raw);
+    // ICPP-PATCH-START
+    // a layer window may use only one of the masks, the other one is left unallocated
+    if (self_attn_mask.raw->buffer) {
+    // ICPP-PATCH-END
     GGML_ASSERT(ggml_backend_buffer_is_host(self_attn_mask.raw->buffer));
     if (self_attn_mask.raw->type == GGML_TYPE_F16) {
         fill_mask((ggml_fp16_t *) self_attn_mask.raw->data, ggml_nelements(self_attn_mask.raw), 0, LLAMA_SWA_TYPE_NONE, causal, ubatch->attn_scope);
     } else {
         fill_mask((float       *) self_attn_mask.raw->data, ggml_nelements(self_attn_mask.raw), 0, LLAMA_SWA_TYPE_NONE, causal, ubatch->attn_scope);
     }
+    // ICPP-PATCH-START
+    }
+    // ICPP-PATCH-END
 
     if (hparams.swa_type != LLAMA_SWA_TYPE_NONE) {
         GGML_ASSERT(self_attn_mask_swa.raw);
+        // ICPP-PATCH-START
+        if (self_attn_mask_swa.raw->buffer) {
+        // ICPP-PATCH-END
         GGML_ASSERT(ggml_backend_buffer_is_host(self_attn_mask_swa.raw->buffer));
         if (self_attn_mask_swa.raw->type == GGML_TYPE_F16) {
             fill_mask((ggml_fp16_t *) self_attn_mask_swa.raw->data, ggml_nelements(self_attn_mask_swa.raw), hparams.n_swa, hparams.swa_type, causal_swa, nullptr);
         } else {
             fill_mask((float       *) self_attn_mask_swa.raw->data, ggml_nelements(self_attn_mask_swa.raw), hparams.n_swa, hparams.swa_type, causal_swa, nullptr);
         }
+        // ICPP-PATCH-START
+        }
+        // ICPP-PATCH-END
     }
 }
 
@@ -1635,6 +1648,9 @@ void llm_graph_result::reset() {
     t_embd_pooled = nullptr;
     t_embd_span   = nullptr;
     t_h_nextn     = nullptr;
+    // ICPP-PATCH-START
+    t_layer_window_out = nullptr;
+    // ICPP-PATCH-END
 
     t_layer_inp.resize(LLAMA_MAX_LAYERS + 1);
     std::fill(t_layer_inp.begin(), t_layer_inp.end(), nullptr);
@@ -4615,6 +4631,13 @@ void llm_graph_context::build_pooling(
         }
         return;
     }
+
+    // ICPP-PATCH-START
+    // a layer window that stops early has no output to pool
+    if (res->t_layer_window_out) {
+        return;
+    }
+    // ICPP-PATCH-END
 
     ggml_tensor * inp = res->t_embd;
 

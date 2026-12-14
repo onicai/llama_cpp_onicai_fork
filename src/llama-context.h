@@ -149,6 +149,11 @@ struct llama_context {
     bool set_ctx_state_src(llama_context * ctx_src);
     bool supports_state_row() const;
     void set_nextn_layer_offset(int32_t offset);
+    // ICPP-PATCH-START
+    void set_layer_window(int32_t il_start, int32_t il_end);
+    float * get_layer_window_out();
+    void set_decision_type(int32_t type);
+    // ICPP-PATCH-END
     void set_causal_attn(bool value);
 
     void set_adapters_lora(llama_adapter_lora ** adapters, size_t n_adapters, float * scales);
@@ -402,6 +407,11 @@ private:
 
     // span embeddings output, see llama_get_embeddings_pool_span()
     std::map<int32_t, std::vector<float>> embd_span;
+
+    // ICPP-PATCH-START
+    // [n_embd, n_tokens] hidden state of the last encode, when its layer window stopped early
+    std::vector<float> layer_window_out;
+    // ICPP-PATCH-END
 
     // reuse the batch_allocr to avoid unnecessary memory allocations
     std::unique_ptr<llama_batch_allocr> balloc;
