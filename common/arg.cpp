@@ -4,7 +4,13 @@
 #include "chat.h"
 #include "common.h"
 #include "download.h"
+// ICPP-PATCH-START
+// http.h includes cpp-httplib, which has no WASI backend (net/if.h, sockets).
+// A canister never downloads: see download_opts_for_url below.
+#ifndef __wasi__
 #include "http.h"
+#endif
+// ICPP-PATCH-END
 #include "json-schema-to-grammar.h"
 #include "json.h"
 #include "llama.h"
@@ -419,6 +425,10 @@ bool common_models_handler_is_preset_repo(const common_models_handler & handler)
 
 static common_download_opts download_opts_for_url(const common_download_opts & opts, const std::string & url) {
     common_download_opts result = opts;
+    // ICPP-PATCH-START
+    // no http.h on WASI: keep no token, the download stubs trap before any request
+#ifndef __wasi__
+    // ICPP-PATCH-END
     try {
         const auto hf    = common_http_parse_url(common_get_model_endpoint());
         const auto parts = common_http_parse_url(url);
@@ -431,6 +441,9 @@ static common_download_opts download_opts_for_url(const common_download_opts & o
         }
     } catch (const std::exception &) {
     }
+    // ICPP-PATCH-START
+#endif
+    // ICPP-PATCH-END
     result.bearer_token.clear();
     return result;
 }

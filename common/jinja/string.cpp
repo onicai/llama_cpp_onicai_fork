@@ -1,6 +1,7 @@
 #include "jinja/string.h"
 #include "jinja/value.h"
-#include "unicode.h"
+// ICPP-PATCH: was "unicode.h", see common/jinja/value.cpp
+#include "../unicode.h"
 
 #include <algorithm>
 #include <functional>

@@ -1,6 +1,7 @@
 #include "lexer.h"
 #include "runtime.h"
-#include "unicode.h"
+// ICPP-PATCH: was "unicode.h", see common/jinja/value.cpp
+#include "../unicode.h"
 
 #include <cctype>
 #include <charconv>
