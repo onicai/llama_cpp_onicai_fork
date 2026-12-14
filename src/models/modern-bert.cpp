@@ -243,6 +243,12 @@ llama_model_modern_bert::graph::graph(const llm_graph_params & params) : llm_gra
     }
 
     // ICPP-PATCH-START
+    // a window that starts at the end of a model without a decision head selects
+    // the output tokens here, as its last encoder layer would have
+    if (il_start == il_end && n_layer_dec == 0) {
+        inpL = ggml_get_rows(ctx0, inpL, inp_out_ids);
+    }
+
     if (stop_early) {
         ggml_set_output(inpL);
         res->t_layer_window_out = inpL;
