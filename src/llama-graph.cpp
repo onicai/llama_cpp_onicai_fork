@@ -4711,7 +4711,14 @@ void llm_graph_context::build_logits() const {
     // a pooled embeddings context outputs one vector per sequence, so its graph skips the LM head
     // the dense modules mark an embedding model: its outputs are the projected rows, see build_dense_out()
     const bool has_dense = model.dense_2_out_layers || model.dense_2_out_layers_b || model.dense_3_out_layers;
-    if (cparams.embeddings && (pooling_type != LLAMA_POOLING_TYPE_NONE || has_dense)) {
+    // ICPP-PATCH-START
+    // A decision model with a classifier projection (kev: qwen35 + cls_out) reads
+    // only the embeddings, and in embeddings mode every token is an output: the
+    // LM head (n_vocab x n_embd per token) adds ~50% to each token of a question,
+    // which is what limits the question length within one update call.
+    // if (cparams.embeddings && (pooling_type != LLAMA_POOLING_TYPE_NONE || has_dense)) {
+    if (cparams.embeddings && (pooling_type != LLAMA_POOLING_TYPE_NONE || has_dense || model.cls_out)) {
+    // ICPP-PATCH-END
         res->t_logits = nullptr;
     }
 
